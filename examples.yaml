@@ -81,6 +81,8 @@ R2DTool:
   - E15WDNRecoveryAndPerformanceAssessment
   - E16ElectricPowerEarthquake
   - E17EarthquakeRecovery
+  - E19PossibleWorldsSiteResponse
+  - E20PossibleWorldsMDOFBuildingResponse
 
 HydroUQ:
   include-item:
