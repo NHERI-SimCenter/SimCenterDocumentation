@@ -6,10 +6,13 @@ Community Level Wind Simulation: WE-UQ coupled with BRAILS++
 
 **Tanmay Vora, Jieling Jiang, Abiy F. Melaku, Seymour Spence**
 
+
+.. _advancedCFD-tool:
+
 Introduction
 ------------
 
-This example provides a workflow for simulating wind flow within a community of buildings, defined by those buildings within the region of interest. The example does not (presently) run from WE-UQ. Instead the workflow is run by the user executing a `Python script <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advancedCFD/src/community_wind_simulation.py//>`_ that orchestrates the full pre-processing chain required for a computational fluid dynamics (CFD) simulation of urban wind flow. Specifically, the script performs the following **two** steps: **1**) Building footprints for the community of interest and its surrounding region are first generated using BRAILS++ **2**) Using user-provided inputs defining the parameters of the computational simulation, specifically the computational domain, boundary conditions, turbulence modeling, the script finishes by generating all the input files required for an OpenFOAM CFD simulation.  Once the input files have been generated, the user can run the wind simulation in OpenFOAM, and finally view the results in Paraview.
+This tool provides a workflow for simulating wind flow within a community of buildings, defined by those buildings within the region of interest. Presently all steps in the workflow shown below, with the exception of looking at the results in **Paraview** can be performed by the tool. The tool does this in a number of phases, only some of which are run locally:
 
 .. _fig-advanced-cfd-1:
 
@@ -19,25 +22,411 @@ This example provides a workflow for simulating wind flow within a community of 
 
    The WE-UQ and BRAILS++ integration workflow.
 
+* The tool first saves the inputs to a JSON file, the same input file described in the sections that follow,
+* The tool then submits this JSON file to a `Python script <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advanced/CFD/src/community_wind_simulation.py//>`_ that will 1) run BRAILS to generate a building inventory for a larger region, and 2) create an **OpenFOAM** case directory with all files needed to peform the **OpenFOAM** CFD simulation, including: the **mesh**, **inflow conditions**, and **turbulence modeling**.   
+* If the workflow is submitted to **DesignSafe**, a job will be submitted on behalf of the user to run the **OpenFOAM** simulation. That job will perform the folllowing steps, creating a log file for each step which allows user to review when job has finished.
+
+.. code-block:: bash
+
+   blockMesh > log.blockMesh
+   surfaceFeatures > log.surfaceFeatures
+   snappyHexMesh -overwrite > log.snappyHexMesh
+   checkMesh > log.checkMesh
+   decomposePar > log.decomposePar
+   ibrun -n $nProcessors $FOAMSOLVER -parallel > log.${FOAMSOLVER}
+   reconstructPar > log.reconstructPar
+
+
 .. note::
 
+   #. The workflow can still be run outside of WE-UQ, by the user executing a `Python script <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advancedCFD/src/community_wind_simulation.py//>`_ that orchestrates the full pre-processing chain required for a computational fluid dynamics (CFD) simulation of urban wind flow. The input file for this python script is created by selecting the **Save file** button at bottom of tool page after the user has entered the input fields in the UI outlined below.
 
-   The `Python script to run is available on-line <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advancedCFD/src/community_wind_simulation.py//>`_ . To run it you need to ensure that the following python modules have been installed: brails, geopandas shapely pyproj trimesh rtree mapbox-earcut. These are installed by issuing the following terminal command:
 
-   .. code:: 
+   #. To run the script you need to ensure that the following python modules have been installed: brails, geopandas shapely pyproj trimesh rtree mapbox-earcut. These are installed by issuing the following terminal command:
 
-        pip install brails argparse trimesh rtree mapbox-earcut
+      .. code:: 
 
-   Once the script has been downloaded and the requirements installed, it is then run using the following terminal command:
+         pip install brails argparse trimesh rtree mapbox-earcut
 
-   .. code::
+      Once the script has been downloaded and the requirements installed, it is then run using the following terminal command:
+
+      .. code::
       
-        python community_wind_simulation.py input.json
+          python community_wind_simulation.py input.json
 
-Script Inputfile (input.json) to Create OpenFOAM case files
------------------------------------------------------------
 
-The input file, input.json, defines all user-specified parameters required by the application, **community_wind_simulation.py**. `An example input file is available on-line <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advancedCFD/src/input.json//>`_ . This file, parts of which are shown below, contains several key inputs, including: 1) **case_folder** which specifies the output folder that OpenFOAM input files will be written, 2) **wind_direction** which defines in degrees the wind direction (counter-clockwise from E), 3) **number_of_processors** which defines the number of processors that will be used when OpenFOAM runs (specify 1 for a sequential run), and 4) items for **geographic_extent**, **brails_options**, and **computational_domain** whose inputs will be discussed in sections below.
+Running the Tool
+----------------
+
+The tool is opened from the **Tools** menu of the main menu bar (see :ref:`weuq-tools`) by selecting **CFD Workflow With BRAILS**. The tool window, shown in :numref:`fig-advanced-cfd-tool-1`, consists of three parts:
+
+1. Three general inputs at the top of the window.
+2. A set of tabs: **Geographic Extent**, **BRAILS++** and **Computational Domain**. 
+3. A row of buttons at the bottom of the window: **LOAD File**, **SAVE File**, **RUN**, **RUN at DesignSafe** and **GET from DesignSafe**.
+
+.. _fig-advanced-cfd-tool-1:
+
+.. figure:: figures/advancedCFD/MainAndGeographicExtent.png
+   :align: center
+   :width: 90%
+
+   The CFD Workflow With BRAILS tool, showing the general inputs and the Geographic Extent tab.
+
+Each input in the tool corresponds to an entry in the script input file. The tables below give that entry as the **JSON key**, along with the default value the tool shows when it opens. The meaning of each quantity is discussed in more detail in the sections that follow on the script input file.
+
+General Inputs
+^^^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 10 35
+
+   * - Input
+     - JSON key
+     - Default
+     - Description
+   * - Case Folder
+     - ``case_folder``
+     - case
+     - Name of the folder the OpenFOAM case files will be written to.
+   * - Wind Direction Angle (degrees)
+     - ``wind_direction``
+     - 225.0
+     - Wind direction, in degrees counter-clockwise from East. The building geometry is rotated so that the wind is aligned with the +x axis of the CFD domain.
+   * - Number of Processors
+     - ``number_of_processors``
+     - 10
+     - Number of subdomains written to ``decomposeParDict`` (scotch method). Use 1 for a serial run.
+
+Geographic Extent Tab
+^^^^^^^^^^^^^^^^^^^^^
+
+This tab defines the two regions that are shown in :numref:`fig-geo-cfd-2`. The **Larger Region** group defines the outer circular region of buildings, and the **Region of Interest** group defines the rectangular ROI. In the input file, these are written to ``geographic_extent/larger_region`` and ``geographic_extent/region_of_interest``. The ROI must lie completely inside the larger circular region.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 10 35
+
+   * - Input
+     - JSON key
+     - Default
+     - Description
+   * - Latitude
+     - ``lat``
+     - 34.19606597
+     - Latitude of the center of the larger circular region.
+   * - Longitude
+     - ``lon``
+     - -118.13669687
+     - Longitude of the center of the larger circular region.
+   * - Radius (m)
+     - ``radius``
+     - 100.0
+     - Radius of the larger circular region, in meters.
+   * - Min Latitude
+     - ``min_lat``
+     - 34.1962
+     - Southern edge of the ROI bounding box.
+   * - Min Longitude
+     - ``min_lon``
+     - -118.1372065
+     - Western edge of the ROI bounding box.
+   * - Max Latitude
+     - ``max_lat``
+     - 34.1966419
+     - Northern edge of the ROI bounding box.
+   * - Max Longitude
+     - ``max_lon``
+     - -118.1361926
+     - Eastern edge of the ROI bounding box.
+
+
+BRAILS++ Tab
+^^^^^^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 10 35
+
+   * - Input
+     - JSON key
+     - Default
+     - Description
+   * - Scraper
+     - ``scraper``
+     - USA
+     - Source of building footprints: **USA** (USA Structures), **OSM** (OpenStreetMap) or **MS** (Microsoft Footprints).
+   * - Default Height (m)
+     - ``default_building_height``
+     - 20.0
+     - Height assigned to buildings with no height data. If none of the buildings in a region has a height, every building in that region gets this value. Otherwise, a building with no height is given the height of its nearest building that has one.
+
+Computational Domain Tab
+^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. figure:: figures/advancedCFD/ComputationalDomainAndDomainExtent.png
+   :align: center
+   :width: 90%
+
+The top of this tab holds the inputs that control the overall mesh:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 10 35
+
+   * - Input
+     - JSON key
+     - Default
+     - Description
+   * - Boundary Mesh Cell Size (m)
+     - ``boundary_mesh_cell_size``
+     - 5.0
+     - Cell size of the background mesh created by ``blockMesh``.
+   * - Number of Cells Between Layers
+     - ``cells_between_levels``
+     - 5
+     - Number of cells between successive refinement levels in ``snappyHexMesh``.
+   * - Kinematic Viscosity
+     - ``kinematic_viscosity``
+     - 1.5e-05
+     - Kinematic viscosity of air (m\ :sup:`2`/s), written to ``constant/transportProperties``.
+   * - Refinement Level on ROI surface
+     - ``roi_surface_level``
+     - 5
+     - ``snappyHexMesh`` surface refinement level for the ROI buildings.
+   * - Refinement Level on Surrounding surface
+     - ``surrounding_surface_level``
+     - 5
+     - ``snappyHexMesh`` surface refinement level for the surrounding buildings.
+
+Below the overall mesh information input is four tabs: **Domain Extents**, **Regional Refinement**, **Boundary Conditions** and **Control Dictionary**.
+
+       
+1. **Domain Extents**: These inputs set the distance from the buildings to each boundary of the CFD domain, as a multiple of the maximum building height, H\ :sub:`max`. In the input file, they are written to ``computational_domain/domain_extents``. The recommended minimums below are from COST 732 (Franke et al., 2007).
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 25 10 35
+
+   * - Input
+     - JSON key
+     - Default
+     - Description
+   * - Inlet Multiplier
+     - ``inlet_multiplier``
+     - 7.5
+     - Distance from the upstream edge of the buildings to the inlet. The inlet is perpendicular to the wind direction. Recommended minimum: 5.
+   * - Outlet Multiplier
+     - ``outlet_multiplier``
+     - 20.0
+     - Distance from the downstream edge of the buildings to the outlet. Recommended minimum: 15.
+   * - Top Multiplier
+     - ``top_multiplier``
+     - 20.0
+     - Height of the top of the domain above the ground.
+   * - Side Multiplier
+     - ``side_multiplier``
+     - 10.0
+     - Distance from the edge of the buildings to each side boundary. The sides are parallel to the wind direction. Recommended minimum: 5.
+
+2. **Regional Refinement**: This tab holds a table of refinement boxes. The columns are **Name**, **Level**, **X-min**, **Y-min**, **Z-min**, **X-max**, **Y-max** and **Z-max**. The coordinates are in meters, in the rotated CFD coordinate system, where the origin (0,0,0) is at the bottom right corner of the inlet plane. The table opens with three boxes, Box1 to Box3, at levels 1 to 3. Edit the cells to match the domain you are modelling. The domain extents are printed by the script when it runs; they are a useful guide when you set these boxes. See :numref:`fig-advanced-cfd-5`.
+
+.. figure:: figures/advancedCFD/RegionalRefinement.png
+   :align: center
+   :width: 90%
+
+3. **Boundary Conditions**: 
+
+.. _fig-advanced-cfd-tool-bc:
+
+.. figure:: figures/advancedCFD/BoundaryConditions.png
+   :align: center
+   :width: 90%
+
+   Computational Domain - Boundary Conditions tab (RANS framework). Selecting LES or URANS adds the Inflow Type and, for turbulent inflow, Path To TinF inputs.
+      
+The upper part of this tab sets the boundary types:
+
+* **Side Boundaries** (``side``): **slip** or **cyclic**.
+* **Ground Boundaries**, **ROI Boundaries** and **Surround Boundaries** (``ground_style``, ``roi_style``, ``surround_style``): **rough** or **smooth** wall functions.
+
+The lower part of the tab sets the **Inlet Conditions**:
+   
+.. list-table::
+   :header-rows: 1
+   :widths: 22 20 58
+
+   * - Input
+     - JSON key
+     - Options
+   * - Framework
+     - ``framework``
+     - **RANS** (steady), **LES** or **URANS** (transient).
+   * - Turbulence Model / SGS Model
+     - ``subModel``
+     - For RANS and URANS, the label reads *Turbulence Model*. The options are **kepsilon**, **komega** and **komegasst**. For LES, the label reads *SGS Model*. The options are **smagorinsky**, **keqn**, **dynkeqn** and **wale**.
+   * - Inflow Type
+     - ``inflow``
+     - LES and URANS only. **meanabl** for a steady logarithmic profile, or **turbulent** for time-varying inflow from the Turbulent Inflow Tool (TINF).
+   * - Path To TinF
+     - ``path_to_tinf_file``
+     - Only shown when Inflow Type is **turbulent**. Select the CSV file that describes the inflow. The format of this file is shown in :numref:`fig-advanced-cfd-6`.
+   * - Uref, Href, z0
+     - ``Uref``, ``Href``, ``z0``
+     - Reference wind speed (m/s), reference height (m) and roughness length (m). These are required for every framework. They define the logarithmic profile and the ABL wall functions.
+
+4. **Control Dictionary**: The inputs on this tab also depend on the **Framework** selected on the Boundary Conditions tab.
+
+.. _fig-advanced-cfd-tool-cd:
+
+.. figure:: figures/advancedCFD/ControlDict.png
+   :align: center
+   :width: 90%
+
+   Computational Domain - Control Dictionary tab for the RANS framework, with the Wind Profiles and SectionPlanes tabs below.
+      
+* For **RANS**, the inputs are **End Time** (``end_time``), **delta T (simulation)** (``deltaT_sim``) and **delta T (write)** (``deltaT_write``). The solver is always ``simpleFoam``. For a steady RANS run, end time divided by the time step gives the maximum number of iterations.
+* For **LES** and **URANS**, the inputs are:
+
+  * **Solver** (``solver``): **pisoFoam** or **pimpleFoam**.
+  * **End Time** (``end_time``).
+  * **Initial deltaT** (``initial_deltaT_sim``).
+  * **Max. deltaT** (``max_deltaT_sim``).
+  * **Adjust Time** (``adjust_time``): **yes** or **no**.
+  * **Max. Courant** (``max_courant``).
+  * **delta T (write)** (``deltaT_write``).
+
+  Time step adjustment based on the Courant number only takes effect with **pimpleFoam**.
+
+Below these inputs are two more tabs, **Wind Profiles** and **SectionPlanes**. Rows are added and removed with the **Add** and **Del** buttons. Each row creates one sampling function in OpenFOAM:
+
+* **Wind Profiles** (``wind_profiles``): a line of probes. The columns are **Start X/Y/Z**, **End X/Y/Z**, **Number Points**, **Write Interval**, **Fields** (``U``, ``p`` or ``U p``) and **Start Time**. Each row is written to ``system/ProfileN``.
+* **SectionPlanes** (``section_planes``): a cutting plane, defined by a point and a normal. The columns are **Point X/Y/Z**, **Norm X/Y/Z**, **Write Interval**, **Fields**, **Start Time** and **End Time**. Each row is written to ``system/PlaneN``. The point must not lie on a boundary of the domain.
+
+The ``controlDict`` includes each of these files. Their output appears in the ``postProcessing`` folder of the case.
+
+
+Saving, Loading and Running
+^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**SAVE File** writes the current inputs to a JSON file. This file is a valid input file for **community_wind_simulation.py**, so it can be run outside WE-UQ as described in the note above. **LOAD File** reads a previously saved file back into the tool.
+
+**RUN** creates the OpenFOAM case on your own computer:
+
+1. The tool creates a folder called ``advancedCFD`` inside the **Local Jobs Directory** set in WE-UQ **Preferences**.
+2. The inputs are written to ``advancedCFD/sc_Input.json``.
+3. **community_wind_simulation.py** is run with the Python interpreter set in Preferences. A message box confirms that the script has started, and the tool window closes. The script's progress messages appear in the WE-UQ program output.
+
+.. warning::
+
+   If a folder with the same name as **Case Folder** already exists inside ``advancedCFD``, it is **deleted** before the script runs. Give each case a new name, or copy your results elsewhere first, if you want to keep a previous case.
+
+.. note::
+
+   The Python interpreter set in WE-UQ Preferences must have the packages needed by the script installed: brails, geopandas, shapely, pyproj, trimesh, rtree and mapbox-earcut. The script downloads building footprints from the selected scraper, so an internet connection is required.
+
+When the script finishes, the ``advancedCFD`` folder contains the following:
+
+.. code-block:: none
+
+   advancedCFD/
+   ├── sc_Input.json              inputs written by the tool
+   ├── inventoryTotal.geojson     footprints in the larger circular region
+   ├── inventoryROI.geojson       footprints in the region of interest
+   └── <case_folder>/
+       ├── Community.foam         open this file in ParaView
+       ├── 0/                     U, p, nut and k, epsilon or omega (depending on the model)
+       ├── constant/
+       │   ├── transportProperties
+       │   ├── turbulenceProperties
+       │   ├── triSurface/ROI.stl, Surrounding.stl
+       │   └── boundaryData/inlet/  (TINF inflow only: points, U, R, L)
+       └── system/
+           ├── blockMeshDict, snappyHexMeshDict, surfaceFeaturesDict
+           ├── controlDict, fvSchemes, fvSolution, decomposeParDict
+           └── ProfileN, PlaneN     (if wind profiles or section planes were defined)
+
+The case is then meshed and run in OpenFOAM, as described in `Running in OpenFOAM`_.
+
+**RUN at DesignSafe** opens a dialog for submitting the workflow as a job on TACC's Stampede3 through DesignSafe. You enter a job name, the number of nodes and processors per node, the maximum run time and your TACC allocation. **GET from DesignSafe** lists your submitted jobs, so that you can download the results of a completed job. **A DesignSafe account is required**.
+
+.. figure:: figures/advancedCFD/WindSubmit.png
+   :align: center
+   :width: 90%
+
+   The CFD Workflow With BRAILS tool, showing the general inputs and the Geographic Extent tab.
+
+.. warning::
+
+   When submitting a job to DesignSafe the number of processors specified in the dialog that pops up **MUST** be equal to the number provided in the general information.
+   
+
+Running the Workflow outside of WE-UQ
+-------------------------------------
+
+To run outside the building, you first of all need to generate the input file for the python script (you can of course start with the tool within |app| and then manually edit. The following input file was saved from the tool for an LES case. It uses a logarithmic (meanabl) inflow, one wind profile and one horizontal section plane at a height of 3 m.
+
+.. code-block:: json
+
+   {
+     "case_folder": "lescase",
+     "wind_direction": 225.0,
+     "number_of_processors": 10,
+     "geographic_extent": {
+       "larger_region": {"lat": 34.19606597, "lon": -118.13669687, "radius": 100.0},
+       "region_of_interest": {"min_lat": 34.1962, "min_lon": -118.1372065,
+                              "max_lat": 34.1966419, "max_lon": -118.1361926}
+     },
+     "brails_options": {"scraper": "USA", "default_building_height": 20.0},
+     "computational_domain": {
+       "boundary_mesh_cell_size": 5.0,
+       "cells_between_levels": 5,
+       "kinematic_viscosity": 1.5e-05,
+       "roi_surface_level": 5,
+       "surrounding_surface_level": 5,
+       "domain_extents": {"inlet_multiplier": 7.5, "outlet_multiplier": 20.0,
+                          "side_multiplier": 10.0, "top_multiplier": 20.0},
+       "refinement_regions": [
+         {"name": "Box1", "level": 1, "x_min": 0,  "y_min": 0,  "z_min": 0,
+          "x_max": 390, "y_max": 345, "z_max": 90},
+         {"name": "Box2", "level": 2, "x_min": 0,  "y_min": 0,  "z_min": 0,
+          "x_max": 300, "y_max": 300, "z_max": 30},
+         {"name": "Box3", "level": 3, "x_min": 50, "y_min": 50, "z_min": 0,
+          "x_max": 250, "y_max": 250, "z_max": 15}
+       ],
+       "boundary_conditions": {
+         "side": "slip",
+         "ground_style": "rough",
+         "roi_style": "rough",
+         "surround_style": "rough",
+         "inlet": {"framework": "LES", "subModel": "smagorinsky", "inflow": "meanabl",
+                   "Uref": 10.0, "Href": 10.0, "z0": 0.1}
+       },
+       "control_dict": {
+         "solver": "pimpleFoam",
+         "end_time": 100.0,
+         "initial_deltaT_sim": 0.05,
+         "max_deltaT_sim": 0.01,
+         "adjust_time": "yes",
+         "max_courant": 1.0,
+         "deltaT_write": 1.0,
+         "wind_profiles": [
+           {"startX": 30, "startY": 200, "startZ": 0, "endX": 30, "endY": 200, "endZ": 100,
+            "number_points": 15, "Write_Interval": 1, "Fields": "U p", "Start_Time": 0}
+         ],
+         "section_planes": [
+           {"pointX": 100, "pointY": 200, "pointZ": 3, "NormX": 0, "NormY": 0, "NormZ": 1,
+            "Write_Interval": 1, "Fields": "U", "Start_Time": 0, "End_Time": 100}
+         ]
+       }
+     }
+   }
+
+.. note:: 
+
+   For a RANS case, the ``inlet`` contains only ``framework``, ``subModel``, ``Uref``, ``Href`` and ``z0``. The ``control_dict`` contains ``end_time``, ``deltaT_sim``, ``deltaT_write`` and ``solver`` (always ``simpleFoam``), along with the ``wind_profiles`` and ``section_planes`` arrays. For TINF inflow, the tool writes the CSV file name to ``path_to_tinf_file`` and its folder to ``path_to_tinf_filePath``.
+
+The input file, defines all user-specified parameters required by the application, **community_wind_simulation.py**. `An example input file is available on-line <https://github.com/NHERI-SimCenter/WE-UQ/tree/master/Examples//advancedCFD/src/input.json//>`_ . This file, parts of which are shown below, contains several key inputs, including: 1) **case_folder** which specifies the output folder that OpenFOAM input files will be written, 2) **wind_direction** which defines in degrees the wind direction (counter-clockwise from E), 3) **number_of_processors** which defines the number of processors that will be used when OpenFOAM runs (specify 1 for a sequential run), and 4) items for **geographic_extent**, **brails_options**, and **computational_domain** whose inputs will be discussed in sections below.
 
    .. code-block:: json
 		   
@@ -364,15 +753,28 @@ Running in OpenFOAM
 
 The user is required to have OpenFOAM v10 installed on their computer. Once the user has generated all the required files using the above workflow, they can run the simulation using the following procedure:
 
-1. Open the Linux terminal in which OpenFOAM v10 is installed and go to the case folder.
-2. Run the ``blockMesh`` command to generate the background mesh.
-3. Run the ``surfaceFeatures`` command to create the building features.
-4. Optionally run ``decomposePar`` to decompose the mesh.
-5. Run ``snappyHexMesh -overwrite`` command either in serial or parallel mode.
-6. If ``snappyHexMesh`` was run in parallel, run reconstructParMesh -constant command to reconstruct the mesh.
-7. Optionally run ``decomposePar -force``, to decompose the mesh and run the simulation in parallel.
-8. Run the ``simpleFoam`` or ``pimpleFoam``, or pisoFoam command (depending on the algorithm chosen by the user) either in serial or parallel mode.
-9. If the user ran the simulation in parallel, then run the ``reconstructPar`` command.
+1. Open the Linux terminal in which OpenFOAM v10 is installed and go to the case folder, and type the following:
+
+   .. code-block:: bash
+
+      blockMesh 
+      surfaceFeatures 
+      snappyHexMesh -overwrite 
+      decomposePar 
+      ibrun -n $nProcessors $FOAMSOLVER -parallel 
+      reconstructPar 
+
+  * ``blockMesh`` generates the initial background mesh.
+  * ``surfaceFeatures`` extracts geometric features, such as sharp edges, from the surface geometry.
+  * ``snappyHexMesh -overwrite`` refines and modifies the background mesh to conform to the surface geometry, replacing the existing mesh.
+  * ``decomposePar`` partitions the mesh and associated fields into subdomains for parallel analysis.
+  * ``ibrun`` launches the specified OpenFOAM solver (``$FOAMSOLVER``) in parallel using ``$nProcessors`` MPI processes.
+  * ``reconstructPar`` combines the solution fields from the individual subdomains into a single dataset for post-processing.
+
+  .. note:: 
+
+     1. The ``decomposePar`` and ``reconstructPar`` are only needed if mesh is partitioned and **OpenFOAM** is run in parallel.
+     2. With the $FOAMSOLVER being either ``simpleFoam`` or ``pimpleFoam``, or ``pisoFoam`` as specified in the input file.
 
 
 Post-process in Paraview

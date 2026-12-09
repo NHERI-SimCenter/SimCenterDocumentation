@@ -5,6 +5,8 @@ SPHINXBUILD   ?= sphinx-build
 SOURCEDIR     = ./docs
 BUILDDIR      = ./build/$(1)
 PYTHON 		= python3
+PYTHON_BIN	= $(dir $(shell which $(PYTHON)))
+AURORE		= $(PYTHON_BIN)aurore
 
 # use shell pattern expansion to remove 'Tool' from R2DTool-Documentation
 PUBLDIR = $(shell v="$(SIMDOC_APP)"; echo "../$${v%Tool}-Documentation/docs/")
@@ -140,15 +142,16 @@ examples:
 	make build/$(SIMDOC_APP)_Examples.json
 
 build/%.json: examples.yaml Makefile FORCE
+	mkdir -p build/
 ifeq ($(SIMDOC_APP), R2DTool)
 	pwd
 	ls ../$(SIMDOC_APP)/../R2DExamples/
 	$(PYTHON) scripts/index_examples.py $(SIMDOC_APP) \
-    | aurore -D- -B ../$(SIMDOC_APP)/../R2DExamples/ -C scripts/config.yml get \
+    | $(AURORE) -D- -B ../$(SIMDOC_APP)/../R2DExamples/ -C scripts/config.yml get \
     > $(call BUILDDIR,$(SIMDOC_APP))_Examples.json
 else
 	$(PYTHON) scripts/index_examples.py $(SIMDOC_APP) \
-    | aurore -D- -B ../$(SIMDOC_APP)/Examples/ -C scripts/config.yml get \
+    | $(AURORE) -D- -B ../$(SIMDOC_APP)/Examples/ -C scripts/config.yml get \
     > $(call BUILDDIR,$(SIMDOC_APP))_Examples.json
 endif
 

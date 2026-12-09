@@ -13,8 +13,9 @@ The main menu toolbar contains the tools dropdown menu. Tools in WE-UQ are appli
 .. toctree-filt::
    :maxdepth: 1
 	         
+   EmptyDomainCFD 
    AdvancedCFD
-   EmptyDomainCFD
+  
 
 
 
