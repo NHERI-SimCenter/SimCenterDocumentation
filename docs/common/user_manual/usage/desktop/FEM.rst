@@ -58,6 +58,12 @@ this includes the choice of:
 
       With modal damping, the user specifies the number of modes and the damping ratio :math:`\zeta`. In addition, the user has the option of specifying a **stiffness proportional damping ratio**, which as mentioned in the :ref:`lblDamping` is used to provide additional damping for the higher modes.
 
+      .. note::
+
+         The default number of modes, **-1**, means :math:`2 n - 1` modes, where :math:`n` is the number of stories. One fewer than the :math:`2 n` lateral modes is used because the eigen solver cannot compute as many modes as the model has degrees of freedom with mass, which is the case for a shear building model with no rotational mass. Modes above those included receive no modal damping.
+
+         For a building with the same properties in the two horizontal directions (e.g. the same story stiffness in X and Y), the modes come in pairs with equal frequencies. With an odd number of modes, only one mode of the last pair is damped, and which of the two mode shapes the eigen solver returns is arbitrary: it can differ between computers and OpenSees builds. Results can then differ from one computer to another, by a few percent for some responses, even with the same seed. If the model has rotational mass, setting the number of modes to :math:`2 n`, so that both modes of every pair are damped, removes this dependence.
+
 	    .. figure:: figures/OpenSeesFEM-Modal.png
 	       :align: center
 	       :figclass: align-center
